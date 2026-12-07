@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -144,6 +145,10 @@ func BackgroundSet(caller string, currentPic config.PicHistory) error {
 		err = setWallpaper(fileLoc)
 		if err != nil {
 			fmt.Println("Failed to set wallpaper:", err)
+			if runtime.GOOS == "darwin" {
+				config.ConfigInstance.PicUpdateCalled = false
+				return err
+			}
 		} else {
 			fmt.Println("Wallpaper set successfully!")
 		}

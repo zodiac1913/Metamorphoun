@@ -70,6 +70,9 @@ chmod +x install-macos.sh
 ./install-macos.sh
 ```
 
+The build creates `Metamorphoun.app` with the app icon. Launch it with
+`open Metamorphoun.app`, or move it to your Applications folder.
+
 You may need to grant permissions in System Preferences > Security & Privacy:
 - Full Disk Access
 - Accessibility (if needed)
@@ -77,12 +80,21 @@ You may need to grant permissions in System Preferences > Security & Privacy:
 For per-screen wallpapers on macOS:
 - Enable the `Use a different picture on each screen` setting in the web UI
 - Metamorphoun uses macOS AppKit to assign wallpapers to connected displays
+- AppKit runs on the main thread of a separate `osascript` helper, without
+  System Events automation. Concurrent assignments are rejected rather than queued.
+- Assignments verify the resulting desktop URLs and time out after 15 seconds.
+  A helper failure or timeout pauses further assignments until Metamorphoun restarts.
+  If Dock is also unresponsive, recover the macOS wallpaper service before
+  restarting Metamorphoun; the app does not repeatedly kill Apple services.
+- These safeguards do not repair a malfunctioning macOS wallpaper service.
+- Quote refreshes write new image files instead of replacing active wallpapers.
 
 ## 🚀 Quick Start
 
 1. **Run the application**:
    - **Windows**: Double-click `Metamorphoun.exe` or find it in the system tray
-   - **Linux/macOS**: `./metamorphoun`
+   - **Linux**: `./metamorphoun`
+   - **macOS**: `open Metamorphoun.app`
 
 2. **Access the web interface**: Opens automatically at `http://localhost:8080`
 

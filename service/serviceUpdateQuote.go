@@ -292,6 +292,9 @@ func UpdateQuote(caller string) error {
 	err = setWallpaper(fileLoc)
 	if err != nil {
 		fmt.Println("Failed to set wallpaper:", err)
+		if runtime.GOOS == "darwin" {
+			return err
+		}
 	} else {
 		fmt.Println("Wallpaper set successfully!")
 	}
@@ -328,13 +331,8 @@ func updateDarwinPerScreenQuotes() error {
 			return err
 		}
 
-		fileLoc := currentPic.SaveName
-		if fileLoc == "" {
-			fileLoc = darwinWallpaperPath(wallpaperMain, displayIndex, sourceExt)
-		}
-		if _, err := os.Stat(fileLoc); err == nil {
-			_ = os.Remove(fileLoc)
-		}
+		// macOS may still be reading the active image; publish a new asset instead.
+		fileLoc := darwinWallpaperPath(wallpaperMain, displayIndex, sourceExt)
 		if err := saveImageForDisplay(img, fileLoc, displayIndex); err != nil {
 			return err
 		}

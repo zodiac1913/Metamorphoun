@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 const AppVersion = "2026.08.29.1"
@@ -457,7 +458,53 @@ func (cfg *Config) AddPicHistoryInPlace(newPic PicHistory) error {
 	for i := range cfg.PicHistories {
 		cfg.PicHistories[i].PicNum = int16(i)
 	}
+	sweepOrphanedPicFiles(cfg)
 	return nil
+}
+
+const orphanPicMinAge = 10 * time.Minute
+
+// sweepOrphanedPicFiles removes generated wallpaper/origin files in the config
+// directory that no history entry references. These leak when quote updates
+// publish new per-screen files or when rejected retry candidates save an
+// original. The age floor protects files from an in-flight generation that
+// is not in the history yet. Never touches Favorites or user folders.
+func sweepOrphanedPicFiles(cfg *Config) {
+	configDir, err := filepath.Abs(GetFolderPath(enum.PathLoc.Config))
+	if err != nil || configDir == "" {
+		return
+	}
+
+	referenced := make(map[string]bool)
+	for _, pic := range cfg.PicHistories {
+		collectReferencedPicPaths(referenced, pic)
+	}
+	for _, pic := range cfg.DarwinPerScreenPicHistories {
+		collectReferencedPicPaths(referenced, pic)
+	}
+
+	entries, err := os.ReadDir(configDir)
+	if err != nil {
+		return
+	}
+	cutoff := time.Now().Add(-orphanPicMinAge)
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !(strings.HasPrefix(name, "btrfly-screen-") || strings.HasPrefix(name, "origin-")) {
+			continue
+		}
+		path := filepath.Join(configDir, name)
+		if referenced[path] {
+			continue
+		}
+		info, infoErr := entry.Info()
+		if infoErr != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			fmt.Println("sweepOrphanedPicFiles: failed to remove:", path, err)
+		}
+	}
 }
 
 func (cfg *Config) AddPicHistory(newPic PicHistory) error {

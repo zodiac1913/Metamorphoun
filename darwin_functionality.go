@@ -3,53 +3,8 @@
 
 package main
 
-/*
-#cgo CFLAGS: -x objective-c -fobjc-arc -framework Foundation -framework AppKit -framework ScreenCaptureKit
-#cgo LDFLAGS: -framework Foundation -framework AppKit -framework ScreenCaptureKit
-#include <stdio.h>
-#include <stdlib.h>
-#import <AppKit/AppKit.h>
-
-static int metamorphoun_screen_count(void) {
-	@autoreleasepool {
-		return (int)[NSScreen screens].count;
-	}
-}
-
-static int metamorphoun_set_desktop_image(const char *path, int screen_index, char *error_message, size_t error_message_size) {
-	@autoreleasepool {
-		NSArray<NSScreen *> *screens = [NSScreen screens];
-		if (screen_index < 0 || screen_index >= (int)screens.count) {
-			snprintf(error_message, error_message_size, "screen index %d is out of range", screen_index);
-			return 0;
-		}
-
-		NSString *file_path = [NSString stringWithUTF8String:path];
-		if (file_path == nil) {
-			snprintf(error_message, error_message_size, "wallpaper path is not valid UTF-8");
-			return 0;
-		}
-
-		NSError *error = nil;
-		NSURL *url = [NSURL fileURLWithPath:file_path];
-		BOOL success = [[NSWorkspace sharedWorkspace] setDesktopImageURL:url
-			forScreen:screens[screen_index]
-			options:@{}
-			error:&error];
-		if (!success) {
-			const char *description = error.localizedDescription.UTF8String;
-			snprintf(error_message, error_message_size, "%s",
-				description != NULL ? description : "macOS rejected the wallpaper");
-			return 0;
-		}
-
-		return 1;
-	}
-}
-*/
-import "C"
-
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"image"
@@ -59,8 +14,8 @@ import (
 	"os/user"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
-	"unsafe"
 
 	"Metamorphoun/config"
 	"Metamorphoun/service"
@@ -70,6 +25,39 @@ import (
 )
 
 var mbcQuotes []byte
+var darwinWallpaperMu sync.Mutex
+var darwinWallpaperStopped bool
+
+// osascript runs AppKit on its main thread without System Events permissions.
+// Paths are arguments, not executable source; all displays use one screen snapshot.
+const darwinWallpaperScript = `
+ObjC.import('AppKit');
+function run(paths) {
+	if (!$.NSThread.isMainThread) {
+		throw new Error('AppKit wallpaper helper must run on the main thread');
+	}
+	const screens = $.NSScreen.screens;
+	const count = Number(screens.count);
+	if (count === 0 || (paths.length !== 1 && paths.length !== count)) {
+		throw new Error('Received ' + paths.length + ' wallpaper paths for ' + count + ' displays');
+	}
+	for (let i = 0; i < count; i++) {
+		const url = $.NSURL.fileURLWithPath($(paths[paths.length === 1 ? 0 : i]));
+		const error = Ref();
+		if (!$.NSWorkspace.sharedWorkspace.setDesktopImageURLForScreenOptionsError(
+			url, screens.objectAtIndex(i), $.NSDictionary.dictionary, error)) {
+			throw new Error('Display ' + i + ': ' + ObjC.unwrap(error[0].localizedDescription));
+		}
+	}
+	for (let i = 0; i < count; i++) {
+		const expected = paths[paths.length === 1 ? 0 : i];
+		const actual = $.NSWorkspace.sharedWorkspace.desktopImageURLForScreen(screens.objectAtIndex(i));
+		if (!actual || ObjC.unwrap(actual.path) !== expected) {
+			throw new Error('macOS did not apply the wallpaper for display ' + i);
+		}
+	}
+}
+`
 
 func init() {
 	loadMBCQuotes()
@@ -81,39 +69,43 @@ func setDarwinWallpaper(path string) error {
 	return setDarwinWallpapers([]string{path})
 }
 
-// Set display wallpapers through AppKit instead of requiring System Events automation.
+// Scheduler and UI calls share one bounded AppKit helper. A failed assignment
+// disables further calls until restart so a stuck macOS service is not hammered.
 func setDarwinWallpapers(wallpaperPaths []string) error {
 	if len(wallpaperPaths) == 0 {
 		return fmt.Errorf("no wallpaper paths provided")
 	}
-
-	screenCount := int(C.metamorphoun_screen_count())
-	if screenCount == 0 {
-		return fmt.Errorf("macOS reported no available displays")
+	if !darwinWallpaperMu.TryLock() {
+		return fmt.Errorf("a macOS wallpaper assignment is already in progress")
 	}
-	if len(wallpaperPaths) != 1 && len(wallpaperPaths) != screenCount {
-		return fmt.Errorf("received %d wallpaper paths for %d displays", len(wallpaperPaths), screenCount)
+	defer darwinWallpaperMu.Unlock()
+	if darwinWallpaperStopped {
+		return fmt.Errorf("macOS wallpaper assignments paused after a failed assignment; recover the wallpaper service before restarting Metamorphoun")
 	}
-
-	for screenIndex := 0; screenIndex < screenCount; screenIndex++ {
-		pathIndex := screenIndex
-		if len(wallpaperPaths) == 1 {
-			pathIndex = 0
+	for _, path := range wallpaperPaths {
+		if !filepath.IsAbs(path) {
+			return fmt.Errorf("wallpaper path must be absolute: %q", path)
 		}
-		cPath := C.CString(wallpaperPaths[pathIndex])
-		var errorMessage [512]C.char
-		ok := C.metamorphoun_set_desktop_image(
-			cPath,
-			C.int(screenIndex),
-			&errorMessage[0],
-			C.size_t(len(errorMessage)),
-		)
-		C.free(unsafe.Pointer(cPath))
-		if ok == 0 {
-			return fmt.Errorf("failed to set wallpaper for display %d: %s", screenIndex, C.GoString(&errorMessage[0]))
+		info, err := os.Stat(path)
+		if err != nil {
+			return fmt.Errorf("read wallpaper %q: %w", path, err)
+		}
+		if !info.Mode().IsRegular() || info.Size() == 0 {
+			return fmt.Errorf("wallpaper must be a nonempty regular file: %q", path)
 		}
 	}
-
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	args := append([]string{"-l", "JavaScript", "-e", darwinWallpaperScript, "--"}, wallpaperPaths...)
+	output, err := exec.CommandContext(ctx, "/usr/bin/osascript", args...).CombinedOutput()
+	if ctx.Err() != nil {
+		darwinWallpaperStopped = true
+		return fmt.Errorf("macOS wallpaper helper timed out; assignments paused until restart: %w", ctx.Err())
+	}
+	if err != nil {
+		darwinWallpaperStopped = true
+		return fmt.Errorf("macOS wallpaper assignment failed; assignments paused until restart: %w: %s", err, strings.TrimSpace(string(output)))
+	}
 	return nil
 }
 

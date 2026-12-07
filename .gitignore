@@ -38,6 +38,7 @@ path_to_config_folder/
 dist/
 build/
 release/
+Metamorphoun.app/
 WallpaperHelper/obj/
 WallpaperHelper/bin/
 

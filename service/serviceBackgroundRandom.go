@@ -52,18 +52,26 @@ func setWallpaper(path string) error {
 
 var ErrBackgroundSourceRetry = errors.New("background source requires reroll")
 
-func BackgroundGenerate(caller string, currentPic config.PicHistory) error {
+func BackgroundGenerate(caller string, currentPic config.PicHistory) (returnErr error) {
 	println("BackgroundGenerate called from", caller)
-	_, favoriteQuotesErr := ensureFavoriteQuotesFile()
-	if favoriteQuotesErr != nil {
-		return favoriteQuotesErr
-	}
 	if config.ConfigInstance.BackgroundChangeAttempt > 3 {
 		log.Println("Too many attempts in", caller)
 		config.ConfigInstance.BackgroundChangeAttempt = 0
+		config.ConfigInstance.PicUpdateCalled = false
 		return fmt.Errorf("Too many bad attempts")
 	}
+
+	_, favoriteQuotesErr := ensureFavoriteQuotesFile()
+	if favoriteQuotesErr != nil {
+		config.ConfigInstance.PicUpdateCalled = false
+		return favoriteQuotesErr
+	}
 	config.ConfigInstance.PicUpdateCalled = true
+	defer func() {
+		if returnErr != nil {
+			config.ConfigInstance.PicUpdateCalled = false
+		}
+	}()
 	var img image.Image
 	var err error
 	picEmpty := false

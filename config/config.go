@@ -16,8 +16,8 @@ import (
 	"time"
 )
 
-const AppVersion = "2026.08.29.1"
-const PublishedOn = "2026-08-29.1"
+const AppVersion = "2026.12.07.1"
+const PublishedOn = "2026-12-07.1"
 
 //ugh
 
@@ -94,6 +94,9 @@ type Image struct {
 	HasAPIKey    bool   `json:"hasApiKey,omitempty"`
 	Inherent     bool   `json:"inherent"` // Indicates if the image is inherent to the system
 }
+
+// ImageOperationTopLevelFolder scans only files directly inside the source folder.
+const ImageOperationTopLevelFolder = "FolderTopLevel"
 
 type TextLibrary struct {
 	Use      bool   `json:"use"`
@@ -792,12 +795,26 @@ func canonicalImages() []Image {
 		{Use: false, Name: "Favorites", Title: "Favorites", Location: wallpaperFavs, Operation: "Folder", AllowDistort: true, Inherent: true},
 		{Use: true, Name: "Christian", Title: "Public Domain Christian Images", Location: wallpaperChristian, Operation: "Folder", AllowDistort: false, Inherent: true},
 		{Use: true, Name: "Judaism", Title: "Public Domain Judaism Images", Location: wallpaperJudaism, Operation: "Folder", AllowDistort: false, Inherent: true},
+		staticTopLevelImagesSource(),
 		{Use: false, Name: "Bing", Title: "Bing Photo of the Day", Location: "https://bing.gifposter.com", Operation: "Webpage", AllowDistort: true, Inherent: true},
 		{Use: false, Name: "Flickr", Title: "DR Flickr Photos", Location: "https://www.flickr.com/photos/202229109@N02", Operation: "WebPicPage", AllowDistort: true, Inherent: true},
 		{Use: false, Name: "NASA", Title: "NASA's Astronomy Random Picture of the Day", Location: "https://apod.nasa.gov/apod/random_apod.html", Operation: "Webpage", AllowDistort: true, Inherent: true},
 		{Use: false, Name: "PicSum", Title: "Pictures from PicSum random photos API", Location: "https://picsum.photos/1920/1080", Operation: "WebPicPage", AllowDistort: true, Inherent: true},
 		{Use: false, Name: "Pexels", Title: "Photos from Pexels", Location: "https://www.pexels.com", Operation: "API", AllowDistort: true, RequiresKey: true, Inherent: true},
 		{Use: true, Name: "WallpapersLocal", Title: "Wallpapers", Location: wallpaperDir, Operation: "Folder", AllowDistort: true, Inherent: true},
+	}
+}
+
+func staticTopLevelImagesSource() Image {
+	location := filepath.Join(GetFolderPath(enum.PathLoc.Executable), "shared", "static", "images")
+	return Image{
+		Use:          true,
+		Name:         "MetamorphounImages",
+		Title:        "Metamorphoun Images (Top-Level Files)",
+		Location:     location,
+		Operation:    ImageOperationTopLevelFolder,
+		AllowDistort: false,
+		Inherent:     true,
 	}
 }
 
@@ -932,6 +949,7 @@ func CreateConfig() (*Config, error) {
 				AllowDistort: false,
 				Inherent:     true,
 			},
+			staticTopLevelImagesSource(),
 			{
 				Use:          false,
 				Name:         "Bing",

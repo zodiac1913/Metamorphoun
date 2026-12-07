@@ -51,6 +51,9 @@ rendered_page.html
 *.png
 *.jpg
 *.jpeg
+!shared/static/images/*.png
+!shared/static/images/*.jpg
+!shared/static/images/*.jpeg
 
 # OS specific
 Thumbs.db

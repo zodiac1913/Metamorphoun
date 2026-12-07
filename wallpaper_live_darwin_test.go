@@ -13,6 +13,9 @@ import (
 )
 
 func TestLiveDesktopWallpaperAssignment(t *testing.T) {
+	if os.Getenv("METAMORPHOUN_LIVE_WALLPAPER_TEST") != "1" {
+		t.Skip("set METAMORPHOUN_LIVE_WALLPAPER_TEST=1 to test the live desktop")
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)

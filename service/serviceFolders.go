@@ -2,18 +2,28 @@ package service
 
 import (
 	"Metamorphoun/config"
+	"Metamorphoun/enum"
+	"Metamorphoun/shared"
+	"bytes"
 	"fmt"
 	"image"
 	"io"
+	"io/fs"
 	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
+
+	_ "golang.org/x/image/bmp"
 )
+
 //TODO: Apparently I need to set the binary
 //              New Way
 
 func GetBackgroundFolder(imgItem config.Image) (image.Image, string, error) {
+	if imgItem.Operation == config.ImageOperationTopLevelFolder {
+		return getBundledBackground()
+	}
 	var allFilePaths []string
 	normalizedPath := normalizePath(imgItem.Location)
 	filePaths, err := getAllFilePaths(normalizedPath)
@@ -38,6 +48,68 @@ func GetBackgroundFolder(imgItem config.Image) (image.Image, string, error) {
 	}
 	return img, pic, nil
 }
+
+func getTopLevelImagePaths(files fs.FS, root string) ([]string, error) {
+	entries, err := fs.ReadDir(files, root)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		switch strings.ToLower(filepath.Ext(entry.Name())) {
+		case ".jpg", ".jpeg", ".png", ".bmp", ".gif":
+			paths = append(paths, entry.Name())
+		}
+	}
+	return paths, nil
+}
+
+// Embedded originals are materialized under the config directory so history
+// and image-serving code can use a stable local path in packaged releases.
+func getBundledBackground() (image.Image, string, error) {
+	const root = "static/images"
+	paths, err := getTopLevelImagePaths(shared.StaticFiles, root)
+	if err != nil {
+		return nil, "", fmt.Errorf("read bundled images: %w", err)
+	}
+	if len(paths) == 0 {
+		return nil, "", fmt.Errorf("no top-level bundled images found")
+	}
+	name := paths[rand.Intn(len(paths))]
+	data, err := shared.StaticFiles.ReadFile(root + "/" + name)
+	if err != nil {
+		return nil, "", fmt.Errorf("read bundled image %q: %w", name, err)
+	}
+	img, _, err := image.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, "", fmt.Errorf("decode bundled image %q: %w", name, err)
+	}
+	dir := filepath.Join(GetFolderPath(enum.PathLoc.Config), "bundled-images")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return nil, "", fmt.Errorf("create bundled image directory: %w", err)
+	}
+	temp, err := os.CreateTemp(dir, ".image-*")
+	if err != nil {
+		return nil, "", fmt.Errorf("create bundled image file: %w", err)
+	}
+	defer os.Remove(temp.Name())
+	if _, err := temp.Write(data); err != nil {
+		temp.Close()
+		return nil, "", fmt.Errorf("write bundled image %q: %w", name, err)
+	}
+	if err := temp.Close(); err != nil {
+		return nil, "", fmt.Errorf("close bundled image %q: %w", name, err)
+	}
+	path := filepath.Join(dir, name)
+	if err := os.Rename(temp.Name(), path); err != nil {
+		return nil, "", fmt.Errorf("publish bundled image %q: %w", name, err)
+	}
+	return img, path, nil
+}
+
 func GetStaticImagesFolder(imgItem config.Image) (image.Image, string, error) {
 	var allFilePaths []string
 	normalizedPath := normalizePath(imgItem.Location)

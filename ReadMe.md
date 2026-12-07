@@ -89,6 +89,10 @@ For per-screen wallpapers on macOS:
 - These safeguards do not repair a malfunctioning macOS wallpaper service.
 - Quote refreshes write new image files instead of replacing active wallpapers.
 
+The built-in Metamorphoun Images source uses top-level images in
+`shared/static/images`; its Christian and Judaism subfolders remain separate
+sources. Add images before building to include them in the application.
+
 ## 🚀 Quick Start
 
 1. **Run the application**:

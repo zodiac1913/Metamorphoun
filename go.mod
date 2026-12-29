@@ -11,6 +11,7 @@ require (
 	github.com/tidwall/gjson v1.18.0
 	golang.org/x/image v0.23.0
 	golang.org/x/net v0.33.0
+	golang.org/x/sys v0.29.0
 )
 
 require (
@@ -40,6 +41,5 @@ require (
 	github.com/golang/freetype v0.0.0-20170609003504-e2365dfdc4a0 // indirect
 	github.com/tidwall/match v1.1.1 // indirect
 	github.com/tidwall/pretty v1.2.0 // indirect
-	golang.org/x/sys v0.29.0 // indirect
 	golang.org/x/text v0.21.0 // indirect
 )

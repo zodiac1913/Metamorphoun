@@ -457,9 +457,9 @@ func saveLinuxWallpapersForAllScreens(wallpaperMain string, currentPic config.Pi
 
 func saveWindowsWallpapersForAllScreens(wallpaperMain string, currentPic config.PicHistory, img image.Image, sourceExt string) error {
 	numDisplays := screenshot.NumActiveDisplays()
-	if numDisplays < 2 {
-		// If screenshot monitor detection is wrong, still generate multiple candidates.
-		// WallpaperHelper will apply only what it needs for actual monitor count.
+	if numDisplays < 1 {
+		// If screenshot monitor detection fails, still generate multiple candidates.
+		// The Windows backend applies only what it needs for the detected monitors.
 		numDisplays = 8
 	}
 	if SetPerScreenWallpapers == nil {

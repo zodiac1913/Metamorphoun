@@ -52,13 +52,6 @@ jobs:
       if: matrix.os == 'windows-latest'
       run: go build -v -ldflags="-H=windowsgui" -o ${{ matrix.binary_name }}
 
-    - name: Build WallpaperHelper (Windows)
-      if: matrix.os == 'windows-latest'
-      run: |
-        cd WallpaperHelper
-        dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
-        copy publish\WallpaperHelper.exe ..\WallpaperHelper.exe
-
     - name: Test
       if: matrix.os != 'ubuntu-latest'
       run: go test -v ./...
@@ -68,13 +61,6 @@ jobs:
       with:
         name: ${{ matrix.asset_name }}
         path: ${{ matrix.binary_name }}
-
-    - name: Upload WallpaperHelper artifact
-      if: matrix.os == 'windows-latest'
-      uses: actions/upload-artifact@v4
-      with:
-        name: WallpaperHelper
-        path: WallpaperHelper.exe
 
   release:
     name: Create Release
@@ -98,7 +84,6 @@ jobs:
           metamorphoun-linux-amd64/metamorphoun-linux-amd64
           metamorphoun-macos/metamorphoun-macos
           Metamorphoun-windows-amd64.exe/Metamorphoun.exe
-          WallpaperHelper/WallpaperHelper.exe
         generate_release_notes: true
         draft: false
         prerelease: false

@@ -39,8 +39,6 @@ dist/
 build/
 release/
 Metamorphoun.app/
-WallpaperHelper/obj/
-WallpaperHelper/bin/
 
 # Logs
 *.log

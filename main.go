@@ -155,7 +155,9 @@ func startWallpaperScheduler(ctx context.Context, cfg *config.Config) {
 	if cfg.ChangeWallpaperOnStartup {
 		pic := config.PicHistory{}
 		config.ConfigInstance.BackgroundChangeAttempt = 0
-		service.BackgroundGenerate("ChangeOnStartup", pic)
+		if err := service.BackgroundGenerate("ChangeOnStartup", pic); err != nil {
+			fmt.Println("Startup wallpaper change failed:", err)
+		}
 	}
 
 	go func() {
@@ -166,9 +168,13 @@ func startWallpaperScheduler(ctx context.Context, cfg *config.Config) {
 		for {
 			select {
 			case <-timer.C:
-				service.BackgroundGenerate("ChangeOnStartup", pic)
+				if err := service.BackgroundGenerate("ChangeOnStartup", pic); err != nil {
+					fmt.Println("Scheduled wallpaper change failed:", err)
+				}
 			case <-updateSignal:
-				service.BackgroundGenerate("ChangeOnStartup", pic)
+				if err := service.BackgroundGenerate("ChangeOnStartup", pic); err != nil {
+					fmt.Println("Wallpaper update failed:", err)
+				}
 				timer.Reset(time.Duration(cfg.ChangeMinutes) * time.Minute)
 			case <-ctx.Done():
 				return

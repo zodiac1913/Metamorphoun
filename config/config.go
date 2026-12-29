@@ -16,8 +16,8 @@ import (
 	"time"
 )
 
-const AppVersion = "2026.12.07.1"
-const PublishedOn = "2026-12-07.1"
+const AppVersion = "2026.12.29.00"
+const PublishedOn = "2026-12-29.00"
 
 //ugh
 

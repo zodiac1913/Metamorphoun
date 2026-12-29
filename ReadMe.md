@@ -115,11 +115,11 @@ On first run, configuration files and folders will be created in your user direc
 Metamorphoun includes an optional `Use a different picture on each screen` setting in the web UI.
 
 Platform notes:
-- **Windows**: Uses the native `IDesktopWallpaper` API. Requires Windows 8 or newer.
+- **Windows**: Uses the native `IDesktopWallpaper` API directly from Go; no .NET runtime or helper is required. Requires Windows 8 or newer.
 - **Linux**: Current implementation is aimed at X11 sessions and uses backend modules for GNOME, KDE, Cinnamon, Mint, and Ubuntu-family systems.
 - **macOS**: Uses AppKit to set wallpapers on connected displays.
 
-If a platform backend is unavailable, Metamorphoun falls back to the normal single-wallpaper behavior.
+On Windows, errors from the per-screen backend are reported instead of silently falling back to a single wallpaper. Linux falls back to the normal single-wallpaper behavior if its per-screen backend fails.
 
 ## 📝 Adding Custom Quotes
 
@@ -219,6 +219,10 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - 💡 [Request a Feature](https://github.com/zodiac1913/Metamorphoun/issues)
 
 ## 📋 Version History
+
+**v2026.12.29.00**
+- Apply Windows per-screen wallpapers directly through Go, without a .NET helper.
+- Report startup and scheduled wallpaper errors.
 
 **v2026.03.05** R
 - Initial public release

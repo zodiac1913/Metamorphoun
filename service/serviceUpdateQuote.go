@@ -214,14 +214,16 @@ func UpdateQuote(caller string) error {
 			return fmt.Errorf("UpdateQuote: Windows per-screen mode enabled but backend is not registered")
 		}
 		numDisplays := screenshot.NumActiveDisplays()
-		if numDisplays < 2 {
+		if numDisplays < 1 {
 			numDisplays = 8
 		}
 		wallpaperPaths := make([]string, 0, numDisplays)
 		seenFingerprints := make(map[string]struct{}, numDisplays)
 
 		firstPath := windowsWallpaperPath(wallpaperMain, 0, sourceExt)
-		saveImageForDisplay(img, firstPath, 0)
+		if err := saveImageForDisplay(img, firstPath, 0); err != nil {
+			return fmt.Errorf("save wallpaper for display 0: %w", err)
+		}
 		wallpaperPaths = append(wallpaperPaths, firstPath)
 		perScreenPics := []config.PicHistory{}
 		currentPic.SaveName = firstPath
@@ -236,7 +238,9 @@ func UpdateQuote(caller string) error {
 				return fmt.Errorf("display %d: independent generation failed: %w", displayIndex, genErr)
 			}
 			nextPath := windowsWallpaperPath(wallpaperMain, displayIndex, nextExt)
-			saveImageForDisplay(nextImg, nextPath, displayIndex)
+			if err := saveImageForDisplay(nextImg, nextPath, displayIndex); err != nil {
+				return fmt.Errorf("save wallpaper for display %d: %w", displayIndex, err)
+			}
 			nextPic.SaveName = nextPath
 			wallpaperPaths = append(wallpaperPaths, nextPath)
 			perScreenPics = append(perScreenPics, nextPic)

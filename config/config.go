@@ -16,8 +16,8 @@ import (
 	"time"
 )
 
-const AppVersion = "2026.12.29.00"
-const PublishedOn = "2026-12-29.00"
+const AppVersion = "2027.01.01.00"
+const PublishedOn = "2027-01-01.00"
 
 //ugh
 
@@ -1206,6 +1206,10 @@ func CreateConfig() (*Config, error) {
 		QuoteFontSizeMax: 28,
 		PicHistories:     []PicHistory{},
 	}
+	// First run only: seed OS wallpaper folders (e.g. /usr/share/backgrounds).
+	// They are deliberately not part of canonicalImages, so MigrateConfig never
+	// re-adds them or changes them after the user has made their own choices.
+	cfg.Images = append(cfg.Images, detectSystemWallpaperImages()...)
 
 	// Get the user's home directory
 	//println(usr.Username)

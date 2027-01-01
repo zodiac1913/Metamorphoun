@@ -61,6 +61,30 @@ func loadNASAImageFromURL(url string) (image.Image, error) {
 	}
 	return img, nil
 }
+// nasaMaxWidth is the exclusive upper bound on the image width we will download.
+const nasaMaxWidth = 1800
+
+// pickSrcsetUnder returns the srcset URL with the greatest width descriptor
+// strictly below maxW. If none qualify, it returns fallback.
+func pickSrcsetUnder(srcset, fallback string, maxW int) string {
+	best, bestW := "", 0
+	for _, entry := range strings.Split(srcset, ",") {
+		fields := strings.Fields(entry)
+		if len(fields) != 2 || !strings.HasSuffix(fields[1], "w") {
+			continue
+		}
+		w, err := strconv.Atoi(strings.TrimSuffix(fields[1], "w"))
+		if err != nil || w >= maxW || w <= bestW {
+			continue
+		}
+		best, bestW = fields[0], w
+	}
+	if best == "" {
+		return fallback
+	}
+	return best
+}
+
 func extractNASAImageURLs(url string) ([]string, error) {
 	// Step 1: Extract iframe src from the main page
 	resp, err := http.Get(url)
@@ -74,30 +98,42 @@ func extractNASAImageURLs(url string) ([]string, error) {
 		return nil, fmt.Errorf("failed to parse HTML: %w", err)
 	}
 
-	var imageURLs []string
+	var apodURLs, otherURLs []string
 	var f func(*html.Node)
 	f = func(n *html.Node) {
 		if n.Type == html.ElementNode && n.Data == "img" {
+			var src, srcset, alt string
 			for _, a := range n.Attr {
-				if a.Key == "src" {
-					if !strings.HasPrefix(a.Val, "data:") &&
-						!strings.HasPrefix(a.Val, "__PUBLIC__") {
-						imageURLs = append(imageURLs, a.Val)
-						break
-					}
+				switch a.Key {
+				case "src":
+					src = a.Val
+				case "srcset":
+					srcset = a.Val
+				case "alt":
+					alt = a.Val
+				}
+			}
+			isLogo := strings.Contains(strings.ToLower(alt), "logo") ||
+				strings.Contains(src, "/themes/") ||
+				strings.HasSuffix(strings.ToLower(src), ".svg")
+			if src != "" && !isLogo &&
+				!strings.HasPrefix(src, "data:") &&
+				!strings.HasPrefix(src, "__PUBLIC__") {
+				if strings.Contains(src, "/apod/") {
+					// APOD picture: pick the largest srcset entry under the width cap
+					apodURLs = append(apodURLs, pickSrcsetUnder(srcset, src, nasaMaxWidth))
+				} else {
+					otherURLs = append(otherURLs, src)
 				}
 			}
 		}
-		// Check if the child node exists before iterating
-		if n.FirstChild != nil {
-			for c := n.FirstChild; c != nil; c = c.NextSibling {
-				f(c)
-			}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			f(c)
 		}
 	}
 	f(doc)
 
-	return imageURLs, nil
+	return append(apodURLs, otherURLs...), nil
 }
 
 func calcDate() (string, string, string, string) {

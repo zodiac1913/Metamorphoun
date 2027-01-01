@@ -35,6 +35,15 @@ func GetBackgroundFlickr(imgItem config.Image) (image.Image, string, error) {
 	urlFiltered = strings.Replace(urlFiltered, "//live.", "https://live.", -1)
 
 	println("Flickr Pic:" + urlFiltered)
+	// The page lists 640px "_z" thumbnails. Try the 1024px "_b" version first
+	// (the largest size Flickr serves for these photos without a separate
+	// secret; _h/_k/_o return 410) and fall back to the page's own size.
+	if strings.HasSuffix(urlFiltered, "_z.jpg") {
+		big := strings.TrimSuffix(urlFiltered, "_z.jpg") + "_b.jpg"
+		if bigImg, bigErr := loadFlickrImageFromURL(big); bigErr == nil {
+			return bigImg, big, nil
+		}
+	}
 	img, err := loadFlickrImageFromURL(urlFiltered)
 	if err != nil {
 		fmt.Println("failed to fetch image from URL: %w", err)
@@ -43,13 +52,30 @@ func GetBackgroundFlickr(imgItem config.Image) (image.Image, string, error) {
 	return img, urlFiltered, nil
 }
 
+// flickrUserAgent is sent with every Flickr request. Flickr's CDN answers Go's
+// default "Go-http-client" agent with 502 Bad Gateway (an HTML error page that
+// then fails image decoding), but serves the same URL to a browser agent.
+const flickrUserAgent = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"
+
+func flickrGet(url string) (*http.Response, error) {
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", flickrUserAgent)
+	return http.DefaultClient.Do(req)
+}
+
 func loadFlickrImageFromURL(url string) (image.Image, error) {
 	// Fetch the image from the URL
-	resp, err := http.Get(url)
+	resp, err := flickrGet(url)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch image from URL: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("failed to fetch image from URL: HTTP %d", resp.StatusCode)
+	}
 	// Decode the image
 	img, _, err := image.Decode(resp.Body)
 	if err != nil {
@@ -59,12 +85,12 @@ func loadFlickrImageFromURL(url string) (image.Image, error) {
 }
 
 func tryItAgain(url string) (*http.Response, error) {
-	resp, err := http.Get(url)
+	resp, err := flickrGet(url)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch URL: %w", err)
 	}
 	if resp.StatusCode == 404 {
-		resp, err = http.Get(url)
+		resp, err = flickrGet(url)
 		if err != nil {
 			return nil, fmt.Errorf("failed to fetch URL again: %w", err)
 		}
@@ -75,7 +101,7 @@ func tryItAgain(url string) (*http.Response, error) {
 // Get urls from the page for pics
 func extractFlickrImageURLs(imgItem config.Image) ([]string, error) {
 	url := imgItem.Location
-	resp, err := http.Get(url)
+	resp, err := flickrGet(url)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch URL: %w", err)
 	}
